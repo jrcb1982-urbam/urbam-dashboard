@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>URBAM — Cuadro de Mando Financiero</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap');
+  :root {
+    --bg:#0d0f14; --surface:#151821; --surface2:#1c2030; --border:#252a3a;
+    --accent:#f5a623; --accent2:#3ecf8e; --danger:#ff4f6a;
+    --text:#e8ecf4; --muted:#6b7799;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;min-height:100vh;}
+
+  header{background:linear-gradient(135deg,#101320,#1a2040);border-bottom:1px solid var(--border);padding:20px 32px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;}
+  .logo{display:flex;align-items:center;gap:12px;}
+  .logo-icon{width:42px;height:42px;background:var(--accent);border-radius:10px;display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:800;font-size:18px;color:#0d0f14;}
+  .logo-text h1{font-family:'Syne',sans-serif;font-weight:800;font-size:20px;letter-spacing:-.5px;}
+  .logo-text p{color:var(--muted);font-size:13px;}
+  .header-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+  select,button{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 14px;font-family:'DM Sans',sans-serif;font-size:13px;cursor:pointer;transition:all .2s;}
+  select:hover,button:hover{border-color:var(--accent);}
+  .btn-export{background:var(--accent);color:#0d0f14;font-weight:600;border:none;}
+  .btn-export:hover{background:#e8961a;border-color:transparent;}
+  .btn-refresh{border-color:var(--accent2);color:var(--accent2);}
+  .btn-refresh:hover{background:rgba(62,207,142,.1);}
+
+  #loader{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:999;gap:18px;}
+  .spinner{width:48px;height:48px;border:4px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  #loader p{color:var(--muted);font-size:14px;}
+
+  #errorBanner{display:none;background:rgba(255,79,106,.1);border:1px solid var(--danger);border-radius:10px;padding:14px 20px;margin:16px 32px;color:var(--danger);font-size:13px;line-height:1.6;}
+
+  main{padding:24px 32px;max-width:1600px;margin:0 auto;}
+
+  .sync-bar{display:flex;align-items:center;gap:10px;margin-bottom:20px;color:var(--muted);font-size:12px;}
+  .sync-dot{width:8px;height:8px;border-radius:50%;background:var(--accent2);flex-shrink:0;}
+  .sync-dot.live{animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.3;}}
+
+  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:24px;}
+  .kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;position:relative;overflow:hidden;transition:transform .2s,border-color .2s;}
+  .kpi-card:hover{transform:translateY(-2px);border-color:var(--accent);}
+  .kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+  .kpi-card.green::before{background:var(--accent2);}.kpi-card.orange::before{background:var(--accent);}.kpi-card.red::before{background:var(--danger);}.kpi-card.blue::before{background:#4d9eff;}
+  .kpi-label{color:var(--muted);font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;}
+  .kpi-value{font-family:'Syne',sans-serif;font-size:26px;font-weight:700;line-height:1;}
+  .kpi-value.green{color:var(--accent2);}.kpi-value.orange{color:var(--accent);}.kpi-value.red{color:var(--danger);}.kpi-value.blue{color:#4d9eff;}
+  .kpi-sub{color:var(--muted);font-size:12px;margin-top:6px;}
+
+  .insights-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:24px;}
+  .insight-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;display:flex;gap:14px;align-items:flex-start;}
+  .insight-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;}
+  .insight-icon.gold{background:rgba(245,166,35,.15);}.insight-icon.green{background:rgba(62,207,142,.15);}.insight-icon.red{background:rgba(255,79,106,.15);}.insight-icon.blue{background:rgba(77,158,255,.15);}
+  .insight-body h4{font-size:14px;font-weight:600;margin-bottom:4px;}
+  .insight-body p{color:var(--muted);font-size:12px;line-height:1.6;}
+
+  .charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;}
+  .chart-wide{grid-column:1/-1;}
+  .chart-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;}
+  .chart-card h3{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:16px;}
+
+  .table-section{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:24px;}
+  .table-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px;}
+  .table-header h3{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;}
+  .search-box{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 14px;font-family:'DM Sans',sans-serif;font-size:13px;width:260px;}
+  .search-box:focus{outline:none;border-color:var(--accent);}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  thead tr{border-bottom:1px solid var(--border);}
+  th{color:var(--muted);font-weight:500;text-align:left;padding:10px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.5px;cursor:pointer;user-select:none;}
+  th:hover{color:var(--accent);}
+  td{padding:10px 12px;border-bottom:1px solid rgba(37,42,58,.5);}
+  tr:last-child td{border-bottom:none;}
+  tr:hover td{background:rgba(255,255,255,.02);}
+  .badge{display:inline-flex;align-items:center;border-radius:5px;padding:2px 8px;font-size:11px;font-weight:600;}
+  .badge-green{background:rgba(62,207,142,.15);color:var(--accent2);}.badge-red{background:rgba(255,79,106,.15);color:var(--danger);}
+  .pagination{display:flex;gap:8px;align-items:center;margin-top:16px;justify-content:flex-end;}
+  .page-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:5px 10px;font-size:12px;}
+  .page-btn.active{background:var(--accent);color:#0d0f14;border-color:var(--accent);}
+  ::-webkit-scrollbar{width:6px;height:6px;}::-webkit-scrollbar-track{background:var(--bg);}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+  @media(max-width:768px){main{padding:16px;}.charts-grid{grid-template-columns:1fr;}.chart-wide{grid-column:1;}}
+</style>
+</head>
+<body>
+
+<div id="loader" style="display:none;">
+  <div class="spinner"></div>
+  <p id="loaderMsg">Carga tu archivo Excel para comenzar</p>
+</div>
+
+<div id="errorBanner"></div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">U</div>
+    <div class="logo-text">
+      <h1>URBAM</h1>
+      <p>Cuadro de Mando · Carga local desde Excel</p>
+    </div>
+  </div>
+  <div class="header-controls">
+    <select id="filterYear"><option value="all">Todos los años</option></select>
+    <select id="filterMes"><option value="all">Todos los meses</option></select>
+    <input type="file" id="excelFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelFile(event)">
+    <button onclick="document.getElementById('excelFile').click()">📁 Cargar Excel</button>
+    <button onclick="loadFromSheet()">🌐 Cargar hoja pública</button>
+    <button class="btn-refresh" onclick="reloadCurrentData()">🔄 Recargar datos</button>
+    <button class="btn-export" onclick="exportInsights()">⬇ Exportar CSV</button>
+  </div>
+</header>
+
+<main>
+  <div class="sync-bar">
+    <div class="sync-dot live" id="syncDot"></div>
+    <span id="syncLabel">Cargando…</span>
+  </div>
+  <div class="kpi-grid" id="kpiGrid"></div>
+  <div class="insights-grid" id="insightsGrid"></div>
+  <div class="charts-grid">
+    <div class="chart-card chart-wide"><h3>📈 Ingresos vs Egresos por Mes</h3><canvas id="barChart" height="80"></canvas></div>
+    <div class="chart-card"><h3>🏆 Top 10 Proyectos por Ingresos</h3><canvas id="topProyChart" height="220"></canvas></div>
+    <div class="chart-card"><h3>📊 Utilidad Acumulada por Mes</h3><canvas id="lineChart" height="220"></canvas></div>
+    <div class="chart-card"><h3>🥧 Distribución por Año</h3><canvas id="pieChart" height="220"></canvas></div>
+    <div class="chart-card"><h3>💡 Margen de Utilidad por Mes</h3><canvas id="marginChart" height="220"></canvas></div>
+  </div>
+  <div class="table-section">
+    <div class="table-header">
+      <h3>📋 Detalle de Transacciones</h3>
+      <input class="search-box" id="searchBox" placeholder="🔍 Buscar proyecto o descripción…" oninput="renderTable()">
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr>
+          <th onclick="sortTable('año')">Año ↕</th>
+          <th onclick="sortTable('mes')">Mes ↕</th>
+          <th onclick="sortTable('proyecto')">Proyecto ↕</th>
+          <th>Descripción</th>
+          <th onclick="sortTable('ingresos')">Ingresos ↕</th>
+          <th onclick="sortTable('egresos')">Egresos ↕</th>
+          <th onclick="sortTable('utilidad')">Utilidad ↕</th>
+        </tr></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div class="pagination" id="paginationEl"></div>
+  </div>
+</main>
+
+<script>
+// ══════════════════════════════════════════════
+//  CONFIGURACIÓN — cambia solo esta URL si mueves la hoja
+// ══════════════════════════════════════════════
+const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRJsljIrAGOrBNVXRXrlv1YOqEK4D6CjKSM0gbWlM5LK5e-b7XjayZPE6jd87YXf4k1wjPD36h1oldG/pub?gid=1137771439&single=true&output=csv';
+
+// Proxies CORS públicos (se intentan en orden)
+const PROXIES = [
+  url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
+  url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+  url => `https://cors-anywhere.herokuapp.com/${url}`,
+];
+// ══════════════════════════════════════════════
+
+const MONTHS_ORDER = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const MES_MAP = {};
+MONTHS_ORDER.forEach(m => MES_MAP[m.toLowerCase()] = m);
+
+
+let charts = {};
+let sortKey = 'ingresos', sortDir = -1, page = 1, pageSize = 15;
+
+// ── CSV PARSER ──────────────────────────────────────
+function splitCSVLine(line) {
+  const r=[]; let cur='',inQ=false;
+  for(const c of line){ if(c==='"'){inQ=!inQ;}else if(c===','&&!inQ){r.push(cur);cur='';}else cur+=c; }
+  r.push(cur); return r;
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  // Encuentra fila de encabezados
+  let hi = 0;
+  for(let i=0;i<Math.min(6,lines.length);i++){
+    const l=lines[i].toLowerCase();
+    if(l.includes('ingreso')||l.includes('egreso')||l.includes('año')){hi=i;break;}
+  }
+  const headers = splitCSVLine(lines[hi]).map(h=>h.replace(/"/g,'').trim().toLowerCase());
+  const col = (...names) => { for(const n of names){ const i=headers.findIndex(h=>h.includes(n)); if(i!==-1) return i; } return -1; };
+  const iAño = col('a\u00f1o','año','year','a±o');
+  const iMes = col('mes','month');
+  const iPro = col('proyecto','project');
+  const iDes = col('descri','desc');
+  const iIng = col('ingreso','income');
+  const iEgr = col('egreso','expense','gasto');
+
+  const rows=[];
+  for(let i=hi+1;i<lines.length;i++){
+    const cells=splitCSVLine(lines[i]);
+    if(cells.length<3) continue;
+    const get = idx => idx>=0 ? (cells[idx]||'').replace(/"/g,'').trim() : '';
+    const num = idx => { const v=get(idx).replace(/[$,\s]/g,''); return parseFloat(v)||0; };
+    const año = get(iAño>=0?iAño:0);
+    if(!año||isNaN(+año.slice(0,4))) continue;
+    const mesRaw = get(iMes>=0?iMes:1);
+    const mes = MES_MAP[mesRaw.toLowerCase()]||mesRaw||'Desconocido';
+    const ingresos = num(iIng>=0?iIng:4);
+    const egresos  = num(iEgr>=0?iEgr:5);
+    rows.push({
+      año, mes,
+      proyecto:    get(iPro>=0?iPro:2),
+      descripcion: get(iDes>=0?iDes:3),
+      ingresos, egresos,
+      utilidad: ingresos - egresos
+    });
+  }
+  return rows;
+}
+
+// ── DATA LOCAL / EXCEL ───────────────────────────────
+let RAW = [];
+let LAST_ROWS = [];
+
+function normalizeHeader(h) {
+  return String(h || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+function mapRowsToRaw(rows) {
+  if (!rows || rows.length === 0) return [];
+
+  const originalKeys = Object.keys(rows[0] || {});
+  const normalizedKeys = originalKeys.map(normalizeHeader);
+
+  const findKey = (...names) => {
+    for (const name of names) {
+      const idx = normalizedKeys.findIndex(h => h.includes(name));
+      if (idx !== -1) return originalKeys[idx];
+    }
+    return null;
+  };
+
+  const kAno = findKey('ano', 'año', 'year');
+  const kMes = findKey('mes', 'month');
+  const kProyecto = findKey('proyecto', 'project');
+  const kDescripcion = findKey('descripcion', 'descri', 'concepto', 'detalle', 'desc');
+  const kIngresos = findKey('ingresos', 'ingreso', 'income');
+  const kEgresos = findKey('egresos', 'egreso', 'gasto', 'expense');
+
+  return rows.map(r => {
+      const año = String(r[kAno] ?? '').trim();
+      const mesTxt = String(r[kMes] ?? '').trim();
+      const proyecto = String(r[kProyecto] ?? '').trim();
+      const descripcion = String(r[kDescripcion] ?? '').trim();
+      const ingresos = Number(String(r[kIngresos] ?? 0).replace(/[$,\s]/g,'')) || 0;
+      const egresos = Number(String(r[kEgresos] ?? 0).replace(/[$,\s]/g,'')) || 0;
+      const mes = MES_MAP[mesTxt.toLowerCase()] || mesTxt || 'Desconocido';
+
+      return { año, mes, proyecto, descripcion, ingresos, egresos, utilidad: ingresos - egresos };
+    })
+    .filter(r => r.año && r.mes);
+}
+
+function setIdleState() {
+  document.getElementById('syncLabel').textContent = '📁 Carga un archivo Excel para comenzar';
+  document.getElementById('syncDot').classList.remove('live');
+  document.getElementById('syncDot').style.background='var(--accent)';
+}
+
+function updateLoadedState(msg) {
+  const now = new Date().toLocaleString('es-MX');
+  document.getElementById('syncLabel').innerHTML = `${msg} &nbsp;·&nbsp; <strong>${RAW.length}</strong> registros &nbsp;·&nbsp; ${now}`;
+  document.getElementById('syncDot').classList.remove('live');
+  document.getElementById('syncDot').style.background='var(--accent2)';
+  document.getElementById('loader').style.display='none';
+}
+
+function loadData() {
+  document.getElementById('loader').style.display='none';
+  if (RAW.length > 0) {
+    populateFilters();
+    updateAll();
+    updateLoadedState('✅ Datos locales cargados');
+  } else {
+    setIdleState();
+  }
+}
+
+function reloadCurrentData() {
+  if (LAST_ROWS.length > 0) {
+    RAW = mapRowsToRaw(LAST_ROWS);
+    populateFilters();
+    updateAll();
+    updateLoadedState('✅ Datos recargados');
+  } else {
+    setIdleState();
+  }
+}
+
+function handleExcelFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  document.getElementById('loader').style.display='flex';
+  document.getElementById('loaderMsg').textContent='Leyendo archivo Excel…';
+  document.getElementById('errorBanner').style.display='none';
+  document.getElementById('syncDot').classList.add('live');
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      if (typeof XLSX === 'undefined') {
+        throw new Error('La librería de Excel no cargó. Abre el archivo con internet activo.');
+      }
+
+      const data = e.target.result;
+      let rows = [];
+
+      if (file.name.toLowerCase().endsWith('.csv')) {
+        const text = new TextDecoder('utf-8').decode(new Uint8Array(data));
+        const workbook = XLSX.read(text, { type: 'string' });
+        const firstSheet = workbook.SheetNames[0];
+        rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { defval: '' });
+      } else {
+        const workbook = XLSX.read(data, { type: 'array' });
+        const firstSheet = workbook.SheetNames[0];
+        rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { defval: '' });
+      }
+
+      LAST_ROWS = rows;
+      RAW = mapRowsToRaw(rows);
+
+      if (RAW.length === 0) {
+        throw new Error('No se encontraron filas válidas. Usa columnas como Año, Mes, Proyecto, Descripción, Ingresos y Egresos.');
+      }
+
+      populateFilters();
+      updateAll();
+      updateLoadedState(`✅ Archivo cargado: ${file.name}`);
+    } catch (err) {
+      document.getElementById('errorBanner').style.display='block';
+      document.getElementById('errorBanner').innerHTML = `
+        ⚠️ <strong>No se pudo leer el archivo Excel.</strong><br>
+        Usa encabezados como: <em>Año, Mes, Proyecto, Descripción, Ingresos, Egresos</em>.<br><br>
+        <small>Error técnico: ${err.message}</small>`;
+      document.getElementById('syncLabel').textContent='❌ Error al leer el archivo';
+      document.getElementById('syncDot').classList.remove('live');
+      document.getElementById('syncDot').style.background='var(--danger)';
+      document.getElementById('loader').style.display='none';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+
+async function loadFromSheet() {
+  document.getElementById('loader').style.display='flex';
+  document.getElementById('loaderMsg').textContent='Leyendo hoja pública…';
+  document.getElementById('errorBanner').style.display='none';
+  document.getElementById('syncDot').classList.add('live');
+
+  try {
+    const urls = [
+      `https://api.allorigins.win/raw?url=${encodeURIComponent(SHEET_CSV_URL)}`,
+      `https://corsproxy.io/?${encodeURIComponent(SHEET_CSV_URL)}`
+    ];
+
+    let text = '';
+    let lastError = 'Sin respuesta';
+    for (const url of urls) {
+      try {
+        const response = await fetch(url, { cache: 'no-store' });
+        if (!response.ok) {
+          lastError = `HTTP ${response.status}`;
+          continue;
+        }
+        text = await response.text();
+        if (text && text.length > 20) break;
+      } catch (err) {
+        lastError = err.message || 'Error desconocido';
+      }
+    }
+
+    if (!text || text.length < 20) {
+      throw new Error(lastError);
+    }
+
+    RAW = parseCSV(text);
+    LAST_ROWS = [...RAW];
+
+    if (RAW.length === 0) {
+      throw new Error('No se encontraron filas válidas en la hoja pública.');
+    }
+
+    populateFilters();
+    updateAll();
+    updateLoadedState('✅ Hoja pública cargada');
+  } catch (err) {
+    document.getElementById('errorBanner').style.display='block';
+    document.getElementById('errorBanner').innerHTML = `
+      ⚠️ <strong>No se pudo leer la hoja pública.</strong><br>
+      Verifica que el enlace siga publicado como CSV.<br><br>
+      <small>Error técnico: ${err.message}</small>`;
+    document.getElementById('syncLabel').textContent='❌ Error al leer la hoja pública';
+    document.getElementById('syncDot').classList.remove('live');
+    document.getElementById('syncDot').style.background='var(--danger)';
+    document.getElementById('loader').style.display='none';
+  }
+}
+
+// ── FILTERS ─────────────────────────────────────────
+function populateFilters() {
+  const years=[...new Set(RAW.map(r=>r.año))].sort();
+  const yrSel=document.getElementById('filterYear');
+  yrSel.innerHTML='<option value="all">Todos los años</option>';
+  years.forEach(y=>{ const o=document.createElement('option');o.value=y;o.textContent=y;yrSel.appendChild(o); });
+  const mesSel=document.getElementById('filterMes');
+  mesSel.innerHTML='<option value="all">Todos los meses</option>';
+  MONTHS_ORDER.forEach(m=>{ const o=document.createElement('option');o.value=m;o.textContent=m;mesSel.appendChild(o); });
+}
+
+function getFiltered() {
+  const yr=document.getElementById('filterYear').value;
+  const ms=document.getElementById('filterMes').value;
+  const q=document.getElementById('searchBox').value.toLowerCase();
+  return RAW.filter(r=>{
+    if(yr!=='all'&&r.año!==yr) return false;
+    if(ms!=='all'&&r.mes!==ms) return false;
+    if(q&&!r.proyecto.toLowerCase().includes(q)&&!r.descripcion.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+// ── HELPERS ─────────────────────────────────────────
+const fmt = n => '$'+Math.round(n).toLocaleString('es-MX');
+const fmtS = n => { const a=Math.abs(n); const s=n<0?'-':''; if(a>=1e6) return s+'$'+(a/1e6).toFixed(2)+'M'; if(a>=1e3) return s+'$'+(a/1e3).toFixed(1)+'K'; return s+'$'+Math.round(a); };
+
+// ── RENDER ALL ──────────────────────────────────────
+function updateAll() {
+  const d=getFiltered();
+  renderKPIs(d); renderInsights(d);
+  renderBarChart(d); renderTopProyChart(d); renderLineChart(d); renderPieChart(d); renderMarginChart(d);
+  page=1; renderTable();
+}
+
+// ── KPIs ────────────────────────────────────────────
+function renderKPIs(data) {
+  const ing=data.reduce((s,r)=>s+r.ingresos,0);
+  const egr=data.reduce((s,r)=>s+r.egresos,0);
+  const util=ing-egr;
+  const mg=ing?(util/ing*100):0;
+  const np=new Set(data.filter(r=>r.proyecto).map(r=>r.proyecto)).size;
+  document.getElementById('kpiGrid').innerHTML=`
+    <div class="kpi-card green"><div class="kpi-label">Total Ingresos</div><div class="kpi-value green">${fmtS(ing)}</div><div class="kpi-sub">${fmt(ing)}</div></div>
+    <div class="kpi-card red"><div class="kpi-label">Total Egresos</div><div class="kpi-value red">${fmtS(egr)}</div><div class="kpi-sub">${fmt(egr)}</div></div>
+    <div class="kpi-card ${util>=0?'orange':'red'}"><div class="kpi-label">Utilidad Neta</div><div class="kpi-value ${util>=0?'orange':'red'}">${fmtS(util)}</div><div class="kpi-sub">${fmt(util)}</div></div>
+    <div class="kpi-card blue"><div class="kpi-label">Margen de Utilidad</div><div class="kpi-value blue">${mg.toFixed(1)}%</div><div class="kpi-sub">Sobre ingresos totales</div></div>
+    <div class="kpi-card orange"><div class="kpi-label">Proyectos</div><div class="kpi-value orange">${np}</div><div class="kpi-sub">${data.length} transacciones</div></div>`;
+}
+
+// ── INSIGHTS ────────────────────────────────────────
+function renderInsights(data) {
+  const proj={};
+  data.forEach(r=>{ if(!r.proyecto) return; proj[r.proyecto]=(proj[r.proyecto]||0)+r.ingresos; });
+  const topP=Object.entries(proj).sort((a,b)=>b[1]-a[1])[0];
+  const months={};
+  data.forEach(r=>{ if(!MONTHS_ORDER.includes(r.mes)) return; months[r.mes]=months[r.mes]||{ing:0,egr:0}; months[r.mes].ing+=r.ingresos; months[r.mes].egr+=r.egresos; });
+  const topM=Object.entries(months).sort((a,b)=>b[1].ing-a[1].ing)[0];
+  const worstM=Object.entries(months).sort((a,b)=>(a[1].ing-a[1].egr)-(b[1].ing-b[1].egr))[0];
+  const nom=data.filter(r=>r.proyecto==='NOMINA'||r.descripcion.toLowerCase().includes('nomina')).reduce((s,r)=>s+r.egresos,0);
+  const ing=data.reduce((s,r)=>s+r.ingresos,0);
+  document.getElementById('insightsGrid').innerHTML=`
+    <div class="insight-card"><div class="insight-icon gold">🏆</div><div class="insight-body"><h4>Proyecto Top</h4><p><strong>${topP?topP[0]:'—'}</strong> generó <strong>${topP?fmtS(topP[1]):'—'}</strong> en el período.</p></div></div>
+    <div class="insight-card"><div class="insight-icon green">📅</div><div class="insight-body"><h4>Mes con Mayor Ingreso</h4><p><strong>${topM?topM[0]:'—'}</strong> fue el mes más fuerte con <strong>${topM?fmtS(topM[1].ing):'—'}</strong>.</p></div></div>
+    <div class="insight-card"><div class="insight-icon red">⚠️</div><div class="insight-body"><h4>Mes con Mayor Déficit</h4><p><strong>${worstM?worstM[0]:'—'}</strong> tuvo utilidad de <strong>${worstM?fmtS(worstM[1].ing-worstM[1].egr):'—'}</strong>.</p></div></div>
+    <div class="insight-card"><div class="insight-icon blue">👥</div><div class="insight-body"><h4>Costo de Nómina</h4><p>Representa <strong>${ing?(nom/ing*100).toFixed(1):0}%</strong> de los ingresos: <strong>${fmtS(nom)}</strong>.</p></div></div>`;
+}
+
+// ── CHARTS ──────────────────────────────────────────
+function getMD(data){ const m={}; MONTHS_ORDER.forEach(k=>m[k]={ing:0,egr:0}); data.forEach(r=>{if(m[r.mes]){m[r.mes].ing+=r.ingresos;m[r.mes].egr+=r.egresos;}}); return m; }
+function dc(id){ if(charts[id]){charts[id].destroy();delete charts[id];} }
+const BASE_OPTS={ responsive:true, plugins:{legend:{labels:{color:'#e8ecf4',font:{family:'DM Sans'}}}} };
+
+function renderBarChart(data) {
+  dc('bar'); const m=getMD(data);
+  const lbs=MONTHS_ORDER.filter(k=>m[k].ing+m[k].egr>0);
+  charts['bar']=new Chart(document.getElementById('barChart'),{type:'bar',data:{labels:lbs,datasets:[
+    {label:'Ingresos',data:lbs.map(k=>m[k].ing),backgroundColor:'rgba(62,207,142,.7)',borderColor:'#3ecf8e',borderWidth:1.5,borderRadius:4},
+    {label:'Egresos', data:lbs.map(k=>m[k].egr),backgroundColor:'rgba(255,79,106,.6)', borderColor:'#ff4f6a',borderWidth:1.5,borderRadius:4}
+  ]},options:{...BASE_OPTS,scales:{x:{ticks:{color:'#6b7799'},grid:{color:'#1c2030'}},y:{ticks:{color:'#6b7799',callback:v=>fmtS(v)},grid:{color:'#252a3a'}}}}});
+}
+function renderTopProyChart(data) {
+  dc('tp'); const proj={};
+  data.forEach(r=>{if(r.proyecto&&r.ingresos>0) proj[r.proyecto]=(proj[r.proyecto]||0)+r.ingresos;});
+  const s=Object.entries(proj).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  charts['tp']=new Chart(document.getElementById('topProyChart'),{type:'bar',data:{labels:s.map(e=>e[0].length>22?e[0].slice(0,20)+'…':e[0]),datasets:[{label:'Ingresos',data:s.map(e=>e[1]),backgroundColor:s.map((_,i)=>`hsl(${i*36},70%,55%)`),borderRadius:4}]},options:{indexAxis:'y',responsive:true,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#6b7799',callback:v=>fmtS(v)},grid:{color:'#252a3a'}},y:{ticks:{color:'#e8ecf4',font:{size:11}},grid:{display:false}}}}});
+}
+function renderLineChart(data) {
+  dc('ln'); const m=getMD(data);
+  const lbs=MONTHS_ORDER.filter(k=>m[k].ing+m[k].egr>0);
+  let acc=0; const cu=lbs.map(k=>{acc+=m[k].ing-m[k].egr;return acc;});
+  charts['ln']=new Chart(document.getElementById('lineChart'),{type:'line',data:{labels:lbs,datasets:[{label:'Utilidad Acumulada',data:cu,borderColor:'#f5a623',backgroundColor:'rgba(245,166,35,.1)',tension:.4,fill:true,pointBackgroundColor:'#f5a623',pointRadius:4}]},options:{...BASE_OPTS,scales:{x:{ticks:{color:'#6b7799'},grid:{color:'#1c2030'}},y:{ticks:{color:'#6b7799',callback:v=>fmtS(v)},grid:{color:'#252a3a'}}}}});
+}
+function renderPieChart(data) {
+  dc('pie'); const by={};
+  data.forEach(r=>{by[r.año]=(by[r.año]||0)+r.ingresos;});
+  const lbs=Object.keys(by).sort();
+  charts['pie']=new Chart(document.getElementById('pieChart'),{type:'doughnut',data:{labels:lbs,datasets:[{data:lbs.map(k=>by[k]),backgroundColor:['rgba(62,207,142,.8)','rgba(245,166,35,.8)','rgba(77,158,255,.8)','rgba(255,79,106,.8)'],borderColor:'#151821',borderWidth:3}]},options:{responsive:true,plugins:{legend:{position:'bottom',labels:{color:'#e8ecf4',padding:16}},tooltip:{callbacks:{label:c=>`${c.label}: ${fmtS(c.raw)}`}}}}});
+}
+function renderMarginChart(data) {
+  dc('mg'); const m=getMD(data);
+  const lbs=MONTHS_ORDER.filter(k=>m[k].ing>0);
+  const mg=lbs.map(k=>((m[k].ing-m[k].egr)/m[k].ing*100));
+  charts['mg']=new Chart(document.getElementById('marginChart'),{type:'bar',data:{labels:lbs,datasets:[{label:'Margen %',data:mg,backgroundColor:mg.map(v=>v>=0?'rgba(62,207,142,.7)':'rgba(255,79,106,.7)'),borderRadius:4}]},options:{...BASE_OPTS,scales:{x:{ticks:{color:'#6b7799'},grid:{color:'#1c2030'}},y:{ticks:{color:'#6b7799',callback:v=>v.toFixed(0)+'%'},grid:{color:'#252a3a'}}}}});
+}
+
+// ── TABLE ────────────────────────────────────────────
+function sortTable(key){ if(sortKey===key)sortDir*=-1;else{sortKey=key;sortDir=-1;} page=1;renderTable(); }
+function renderTable(){
+  const data=getFiltered().sort((a,b)=>{ let va=a[sortKey]||'',vb=b[sortKey]||''; return typeof va==='number'?sortDir*(vb-va):sortDir*String(va).localeCompare(String(vb)); });
+  const total=data.length, pages=Math.ceil(total/pageSize);
+  document.getElementById('tableBody').innerHTML=data.slice((page-1)*pageSize,page*pageSize).map(r=>`
+    <tr>
+      <td>${r.año}</td><td>${r.mes}</td>
+      <td style="font-weight:500;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.proyecto}">${r.proyecto||'—'}</td>
+      <td style="color:var(--muted);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px" title="${r.descripcion}">${r.descripcion||'—'}</td>
+      <td style="color:var(--accent2)">${r.ingresos>0?fmt(r.ingresos):'—'}</td>
+      <td style="color:var(--danger)">${r.egresos>0?fmt(r.egresos):'—'}</td>
+      <td><span class="badge ${r.utilidad>=0?'badge-green':'badge-red'}">${fmt(r.utilidad)}</span></td>
+    </tr>`).join('');
+  let ph=`<span style="color:var(--muted);font-size:12px">${total} registros</span>`;
+  if(page>1) ph+=`<button class="page-btn" onclick="page--;renderTable()">‹</button>`;
+  for(let i=Math.max(1,page-2);i<=Math.min(pages,page+2);i++) ph+=`<button class="page-btn ${i===page?'active':''}" onclick="page=${i};renderTable()">${i}</button>`;
+  if(page<pages) ph+=`<button class="page-btn" onclick="page++;renderTable()">›</button>`;
+  document.getElementById('paginationEl').innerHTML=ph;
+}
+
+// ── EXPORT ───────────────────────────────────────────
+function exportInsights(){
+  const data=getFiltered();
+  const ing=data.reduce((s,r)=>s+r.ingresos,0), egr=data.reduce((s,r)=>s+r.egresos,0);
+  const proj={}, months={};
+  data.forEach(r=>{ if(r.proyecto){proj[r.proyecto]=proj[r.proyecto]||{ing:0,egr:0};proj[r.proyecto].ing+=r.ingresos;proj[r.proyecto].egr+=r.egresos;} });
+  data.forEach(r=>{ if(MONTHS_ORDER.includes(r.mes)){months[r.mes]=months[r.mes]||{ing:0,egr:0};months[r.mes].ing+=r.ingresos;months[r.mes].egr+=r.egresos;} });
+  let csv=`REPORTE INSIGHTS - URBAM\nGenerado: ${new Date().toLocaleString('es-MX')}\nFuente: Archivo local de Excel\n\n`;
+  csv+=`=== RESUMEN ===\nTotal Ingresos,${ing.toFixed(2)}\nTotal Egresos,${egr.toFixed(2)}\nUtilidad Neta,${(ing-egr).toFixed(2)}\nMargen,${ing?((ing-egr)/ing*100).toFixed(1):0}%\n\n`;
+  csv+=`=== TOP PROYECTOS ===\nProyecto,Ingresos,Egresos,Utilidad\n`;
+  Object.entries(proj).sort((a,b)=>b[1].ing-a[1].ing).slice(0,20).forEach(([n,v])=>csv+=`${n},${v.ing.toFixed(2)},${v.egr.toFixed(2)},${(v.ing-v.egr).toFixed(2)}\n`);
+  csv+=`\n=== POR MES ===\nMes,Ingresos,Egresos,Utilidad\n`;
+  MONTHS_ORDER.forEach(m=>{ if(months[m]) csv+=`${m},${months[m].ing.toFixed(2)},${months[m].egr.toFixed(2)},${(months[m].ing-months[m].egr).toFixed(2)}\n`; });
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}));a.download='URBAM_Insights.csv';a.click();
+}
+
+// ── EVENTS & INIT ────────────────────────────────────
+document.getElementById('filterYear').addEventListener('change',()=>{page=1;updateAll();});
+document.getElementById('filterMes').addEventListener('change',()=>{page=1;updateAll();});
+loadData();
+</script>
+</body>
+</html>
