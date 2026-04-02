@@ -559,7 +559,9 @@ function exportInsights(){
 // ── EVENTS & INIT ────────────────────────────────────
 document.getElementById('filterYear').addEventListener('change',()=>{page=1;updateAll();});
 document.getElementById('filterMes').addEventListener('change',()=>{page=1;updateAll();});
-loadData();
+window.onload = function() {
+  loadFromSheet();
+};
 </script>
 </body>
 </html>
